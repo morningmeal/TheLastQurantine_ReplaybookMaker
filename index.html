@@ -1,0 +1,1621 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>리플레이북 메이커 (Replaybook Maker)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+  <style>
+    :root {
+      --font-sans: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Noto Sans KR', sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background-color: #f4f4f5;
+      color: #18181b;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* 스크롤바 정돈 */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #d4d4d8;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #a1a1aa;
+    }
+
+    /* 본문 인라인 서식: "" -> 굵게, ** -> 회색 기울임 */
+    .fmt-quote {
+      font-weight: 700;
+      color: #09090b;
+    }
+    .fmt-action {
+      font-style: italic;
+      color: #6b7280;
+    }
+
+    /* A5 미리보기 시트 (148mm × 210mm 비율) */
+    .a5-sheet {
+      width: 148mm;
+      min-height: 210mm;
+      background: #ffffff;
+      box-shadow: 0 12px 32px -8px rgba(0, 0, 0, 0.08), 0 2px 8px -2px rgba(0, 0, 0, 0.04);
+      padding: 15mm 13mm;
+      color: #18181b;
+      font-size: 9.4pt;
+      line-height: 1.65;
+      word-break: keep-all;
+      overflow-wrap: break-word;
+    }
+
+    @media (max-width: 640px) {
+      .a5-sheet {
+        width: 100%;
+        min-height: auto;
+        padding: 22px 16px;
+        font-size: 13.5px;
+      }
+    }
+
+    /* 인쇄 및 A5 PDF 출력 전용 스타일 */
+    @page {
+      size: A5 portrait;
+      margin: 14mm 12mm;
+    }
+
+    @media print {
+      html, body {
+        background: #ffffff !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        height: auto !important;
+        overflow: visible !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+
+      .no-print {
+        display: none !important;
+      }
+
+      #workspace-main {
+        display: block !important;
+        overflow: visible !important;
+        height: auto !important;
+      }
+
+      #panel-preview {
+        display: block !important;
+        width: 100% !important;
+        height: auto !important;
+        background: #ffffff !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        overflow: visible !important;
+      }
+
+      #preview-scroll-viewport {
+        padding: 0 !important;
+        overflow: visible !important;
+        display: block !important;
+      }
+
+      .a5-sheet {
+        width: 100% !important;
+        min-height: auto !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        font-size: 9.2pt !important;
+        line-height: 1.62 !important;
+      }
+
+      .entry-block,
+      .book-header {
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+    }
+  </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden select-none sm:select-auto">
+
+  <!-- 숨겨진 단건 아바타 빠른 업로드 input -->
+  <input id="quick-avatar-input" type="file" accept="image/*" class="hidden" onchange="handleQuickAvatarFile(event)" />
+
+  <!-- 상단 네비게이션 바 -->
+  <header class="no-print bg-white border-b border-zinc-200 px-3 sm:px-5 py-2.5 flex items-center justify-between gap-2 shrink-0 z-20">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <div class="w-8 h-8 rounded-lg bg-zinc-900 text-white flex items-center justify-center font-bold text-xs tracking-tight shrink-0">
+        A5
+      </div>
+      <div class="min-w-0">
+        <div class="flex items-center gap-2">
+          <h1 class="text-sm sm:text-base font-bold text-zinc-900 truncate">리플레이북 메이커</h1>
+          <span class="text-[11px] text-zinc-400 font-medium hidden md:inline">by @meal_writes</span>
+        </div>
+        <p class="text-[11px] text-zinc-500 hidden sm:block truncate">로그 자동 정제 · 10분 단위 씬 분할 · 캐릭터 프로필 캐시 · A5 PDF</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+      <button onclick="openUploadModal()" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-zinc-100 hover:bg-zinc-200 text-zinc-800 transition flex items-center gap-1.5">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+        <span>로그 올리기</span>
+      </button>
+
+      <button onclick="openAvatarModal()" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-zinc-100 hover:bg-zinc-200 text-zinc-800 transition flex items-center gap-1.5">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
+        <span>프로필 관리</span>
+        <span id="missing-avatar-badge" class="hidden px-1.5 py-0.5 text-[10px] rounded-full bg-amber-500 text-white font-bold" title="프로필 사진 미등록 인원">0</span>
+      </button>
+
+      <button onclick="clearWorkspace()" class="px-2.5 py-1.5 text-xs font-medium rounded-lg text-zinc-500 hover:text-red-600 hover:bg-red-50 transition" title="현재 작업 초기화">
+        초기화
+      </button>
+
+      <button onclick="exportA5PDF()" class="px-3.5 py-1.5 text-xs font-semibold rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white transition flex items-center gap-1.5 shadow-2xs">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></svg>
+        <span>A5 PDF 출력</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- 모바일/태블릿 전용 탭 바 -->
+  <nav class="no-print flex lg:hidden bg-white border-b border-zinc-200 text-xs font-semibold shrink-0">
+    <button id="mtab-scenes" onclick="switchMobileTab('scenes')" class="flex-1 py-2.5 text-center border-b-2 border-zinc-900 text-zinc-900">씬 목록</button>
+    <button id="mtab-editor" onclick="switchMobileTab('editor')" class="flex-1 py-2.5 text-center border-b-2 border-transparent text-zinc-500">편집</button>
+    <button id="mtab-preview" onclick="switchMobileTab('preview')" class="flex-1 py-2.5 text-center border-b-2 border-transparent text-zinc-500">A5 미리보기</button>
+  </nav>
+
+  <!-- 메인 3단 워크스페이스 -->
+  <main id="workspace-main" class="flex-1 flex overflow-hidden">
+
+    <!-- [좌측] 10분 간격 씬(덩어리) 선택 패널 -->
+    <aside id="panel-scenes" class="no-print w-full lg:w-72 xl:w-80 bg-white border-r border-zinc-200 flex flex-col shrink-0 h-full">
+      <div class="px-4 py-3 border-b border-zinc-100 flex items-center justify-between">
+        <div>
+          <h2 class="text-xs font-bold text-zinc-800">씬 (덩어리) 선택</h2>
+          <p class="text-[11px] text-zinc-400 mt-0.5">10분 이상 공백 기준 자동 분할</p>
+        </div>
+        <span id="scene-count-badge" class="px-2 py-0.5 text-xs font-bold bg-zinc-100 text-zinc-700 rounded-md">0개</span>
+      </div>
+
+      <div id="scene-list" class="flex-1 overflow-y-auto p-2.5 space-y-2">
+        <!-- 씬 목록 동적 렌더링 -->
+      </div>
+
+      <div class="px-4 py-2.5 border-t border-zinc-100 text-[11px] text-zinc-400 flex items-center justify-between">
+        <span>Replaybook Maker</span>
+        <span>@meal_writes</span>
+      </div>
+    </aside>
+
+    <!-- [중앙] 선택된 씬 편집기 -->
+    <section id="panel-editor" class="no-print hidden lg:flex flex-1 flex-col bg-zinc-50 border-r border-zinc-200 h-full min-w-0">
+      <div class="bg-white border-b border-zinc-200 px-4 py-3 flex items-center justify-between gap-2 shrink-0">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <span id="editor-scene-tag" class="px-2 py-0.5 text-[11px] font-bold rounded bg-zinc-900 text-white">대기 중</span>
+            <h2 id="editor-scene-heading" class="text-sm font-bold text-zinc-900 truncate">씬을 선택해 편집하세요</h2>
+          </div>
+          <p id="editor-scene-sub" class="text-[11px] text-zinc-500 mt-0.5 truncate">아바타를 클릭하면 해당 캐릭터의 프로필 사진을 바로 등록할 수 있습니다.</p>
+        </div>
+        <button id="btn-reset-scene" onclick="resetSelectedScene()" class="hidden px-2.5 py-1.5 text-xs font-medium rounded-lg border border-zinc-200 bg-white hover:bg-zinc-100 text-zinc-600 transition shrink-0">
+          이 씬 원본 복구
+        </button>
+      </div>
+
+      <!-- 블록 목록 스크롤 영역 -->
+      <div id="editor-blocks" class="flex-1 overflow-y-auto p-4 space-y-2.5">
+        <!-- 블록 카드 동적 렌더링 -->
+      </div>
+
+      <!-- 하단 삽입 액션 바 -->
+      <div id="editor-bottom-bar" class="hidden bg-white border-t border-zinc-200 p-3 flex flex-wrap items-center justify-center gap-2 shrink-0">
+        <button onclick="openBlockModal('dialogue', -1)" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white transition">
+          + 대사 추가
+        </button>
+        <button onclick="openBlockModal('narration', -1)" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-zinc-100 hover:bg-zinc-200 text-zinc-800 transition">
+          + 나레이션 박스
+        </button>
+        <button onclick="openBlockModal('battle', -1)" class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 transition">
+          ⚔️ 전투 삽입
+        </button>
+      </div>
+    </section>
+
+    <!-- [우측] A5 실시간 미리보기 및 인쇄 영역 -->
+    <section id="panel-preview" class="hidden lg:flex flex-1 flex-col bg-zinc-200/70 h-full min-w-0 overflow-hidden">
+      <!-- 표지/헤더 및 표시 옵션 바 -->
+      <div class="no-print bg-white border-b border-zinc-200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div class="flex items-center gap-2 flex-wrap flex-1 min-w-0">
+          <input id="input-book-title" type="text" placeholder="리플레이북 제목" oninput="onMetaChange()" class="px-2.5 py-1 text-xs font-semibold border border-zinc-200 rounded-md focus:outline-none focus:border-zinc-500 w-40 sm:w-48" />
+          <input id="input-book-subtitle" type="text" placeholder="부제 / 날짜" oninput="onMetaChange()" class="px-2.5 py-1 text-xs border border-zinc-200 rounded-md focus:outline-none focus:border-zinc-500 w-32 sm:w-36" />
+        </div>
+
+        <div class="flex items-center gap-3 text-xs text-zinc-600 shrink-0">
+          <label class="flex items-center gap-1 cursor-pointer">
+            <input id="chk-show-header" type="checkbox" checked onchange="renderPreview()" class="rounded text-zinc-900 focus:ring-0" />
+            <span>상단 표제</span>
+          </label>
+          <label class="flex items-center gap-1 cursor-pointer">
+            <input id="chk-show-time" type="checkbox" checked onchange="renderPreview()" class="rounded text-zinc-900 focus:ring-0" />
+            <span>시간</span>
+          </label>
+          <label class="flex items-center gap-1 cursor-pointer">
+            <input id="chk-show-encounter" type="checkbox" checked onchange="renderPreview()" class="rounded text-zinc-900 focus:ring-0" />
+            <span>조우 로그</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- A5 시트 뷰포트 -->
+      <div id="preview-scroll-viewport" class="flex-1 overflow-y-auto p-4 sm:p-8 flex justify-center items-start">
+        <article id="a5-sheet" class="a5-sheet rounded-xs">
+          <!-- A5 본문 동적 렌더링 -->
+        </article>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- 토스트 알림 -->
+  <div id="toast-box" class="no-print fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- [모달 1] 로그 파일 업로드 / 붙여넣기 -->
+  <div id="modal-upload" class="no-print hidden fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-xl w-full shadow-xl border border-zinc-200 overflow-hidden flex flex-col max-h-[90vh]">
+      <div class="px-5 py-4 border-b border-zinc-100 flex items-center justify-between">
+        <h3 class="text-sm sm:text-base font-bold text-zinc-900">로그 텍스트 불러오기</h3>
+        <button onclick="closeModal('modal-upload')" class="text-zinc-400 hover:text-zinc-700 p-1">✕</button>
+      </div>
+
+      <div class="p-5 space-y-4 overflow-y-auto">
+        <label id="drop-zone" class="border-2 border-dashed border-zinc-300 hover:border-zinc-500 rounded-xl p-6 flex flex-col items-center justify-center text-center cursor-pointer transition bg-zinc-50/70">
+          <svg class="w-8 h-8 text-zinc-400 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+          <span class="text-xs sm:text-sm font-semibold text-zinc-800">.txt 로그 파일을 선택하거나 여기로 끌어다 놓으세요</span>
+          <span class="text-[11px] text-zinc-500 mt-1">이동·조사·이벤트·[나레이션]·기타 시스템 기록은 자동으로 제거됩니다.</span>
+          <input id="file-log-input" type="file" accept=".txt,text/plain" class="hidden" onchange="handleLogFileSelect(event)" />
+        </label>
+
+        <div class="relative flex py-0.5 items-center">
+          <div class="grow border-t border-zinc-200"></div>
+          <span class="shrink mx-3 text-[11px] text-zinc-400">또는 로그 텍스트 직접 붙여넣기</span>
+          <div class="grow border-t border-zinc-200"></div>
+        </div>
+
+        <textarea id="textarea-raw-log" rows="7" placeholder="[2026-12-04 17:17] 연주란&#10;*하지만 결국은… 이렇게 되어버린 거지.*" class="w-full rounded-xl border border-zinc-200 p-3 text-xs font-mono focus:outline-none focus:border-zinc-500"></textarea>
+      </div>
+
+      <div class="px-5 py-3.5 bg-zinc-50 border-t border-zinc-100 flex items-center justify-end gap-2">
+        <button onclick="closeModal('modal-upload')" class="px-3.5 py-2 text-xs font-medium rounded-lg border border-zinc-200 bg-white hover:bg-zinc-100 text-zinc-700">취소</button>
+        <button onclick="handleRawTextSubmit()" class="px-4 py-2 text-xs font-semibold rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white">분석 및 씬 생성</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- [모달 2] 발화자 자동 감지 및 캐릭터 프로필 사진 캐시 관리 -->
+  <div id="modal-avatars" class="no-print hidden fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-2xl w-full shadow-xl border border-zinc-200 overflow-hidden flex flex-col max-h-[90vh]">
+      <div class="px-5 py-4 border-b border-zinc-100 flex items-center justify-between gap-2">
+        <div>
+          <h3 class="text-sm sm:text-base font-bold text-zinc-900">캐릭터 프로필 사진 관리</h3>
+          <p class="text-[11px] text-zinc-500 mt-0.5">등록된 사진은 브라우저 캐시(localStorage)에 저장되어 다음 로그에도 자동 적용됩니다.</p>
+        </div>
+        <button onclick="closeModal('modal-avatars')" class="text-zinc-400 hover:text-zinc-700 p-1">✕</button>
+      </div>
+
+      <div class="p-5 overflow-y-auto space-y-4">
+        <!-- 일괄 업로드 & 수동 캐릭터 추가 -->
+        <div class="flex flex-wrap items-center justify-between gap-2 bg-zinc-50 p-3 rounded-xl border border-zinc-200/80">
+          <div class="flex items-center gap-1.5 flex-1 min-w-[180px]">
+            <input id="input-add-speaker" type="text" placeholder="캐릭터 이름 직접 추가" class="px-3 py-1.5 text-xs bg-white border border-zinc-200 rounded-lg focus:outline-none focus:border-zinc-500 flex-1 min-w-0" />
+            <button onclick="addManualSpeaker()" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-zinc-800 hover:bg-zinc-700 text-white shrink-0">추가</button>
+          </div>
+
+          <label class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-white border border-zinc-300 hover:bg-zinc-100 text-zinc-800 cursor-pointer transition shrink-0" title="파일명을 캐릭터 이름과 동일하게 저장한 이미지(예: 연주란.png)를 여러 장 한꺼번에 선택하세요.">
+            파일명 일괄 매칭 업로드
+            <input type="file" accept="image/*" multiple class="hidden" onchange="handleBulkAvatarUpload(event)" />
+          </label>
+        </div>
+
+        <!-- 발화자 목록 그리드 -->
+        <div id="avatar-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <!-- 동적 렌더링 -->
+        </div>
+      </div>
+
+      <div class="px-5 py-3.5 bg-zinc-50 border-t border-zinc-100 flex items-center justify-between">
+        <button onclick="resetAllAvatars()" class="text-xs font-medium text-red-600 hover:underline">저장된 프로필 전체 삭제</button>
+        <button onclick="closeModal('modal-avatars')" class="px-4 py-2 text-xs font-semibold rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white">닫기</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- [모달 3] 블록 삽입 / 수정 모달 -->
+  <div id="modal-block" class="no-print hidden fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-lg w-full shadow-xl border border-zinc-200 overflow-hidden">
+      <div class="px-5 py-4 border-b border-zinc-100 flex items-center justify-between">
+        <h3 id="block-modal-heading" class="text-sm sm:text-base font-bold text-zinc-900">블록 추가</h3>
+        <button onclick="closeModal('modal-block')" class="text-zinc-400 hover:text-zinc-700 p-1">✕</button>
+      </div>
+
+      <div id="block-modal-tabs" class="px-5 pt-3 flex gap-2 border-b border-zinc-100">
+        <button type="button" id="btab-dialogue" onclick="switchBlockModalType('dialogue')" class="px-3 py-1.5 text-xs font-semibold border-b-2 border-zinc-900 text-zinc-900">대사</button>
+        <button type="button" id="btab-narration" onclick="switchBlockModalType('narration')" class="px-3 py-1.5 text-xs font-semibold border-b-2 border-transparent text-zinc-500">나레이션 박스</button>
+        <button type="button" id="btab-battle" onclick="switchBlockModalType('battle')" class="px-3 py-1.5 text-xs font-semibold border-b-2 border-transparent text-zinc-500">전투 결과</button>
+      </div>
+
+      <form onsubmit="submitBlockModal(event)" class="p-5 space-y-4">
+        <!-- 대사 폼 -->
+        <div id="bform-dialogue" class="space-y-3">
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-zinc-700 mb-1">발화자 (캐릭터)</label>
+              <input id="field-speaker" type="text" list="speaker-suggestions" placeholder="예: 연주란" class="w-full px-3 py-2 text-xs border border-zinc-200 rounded-lg focus:outline-none focus:border-zinc-500" />
+              <datalist id="speaker-suggestions"></datalist>
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-zinc-700 mb-1">시간 (선택)</label>
+              <input id="field-timestamp" type="text" placeholder="예: 2026-12-04 17:20" class="w-full px-3 py-2 text-xs border border-zinc-200 rounded-lg focus:outline-none focus:border-zinc-500" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-zinc-700 mb-1">대사 내용</label>
+            <textarea id="field-dialogue-text" rows="4" placeholder='예: "계십니까?" *조심스럽게 문을 두드린다.*' class="w-full px-3 py-2 text-xs border border-zinc-200 rounded-lg focus:outline-none focus:border-zinc-500"></textarea>
+            <p class="text-[11px] text-zinc-400 mt-1"><code class="bg-zinc-100 px-1 rounded">"대사"</code>는 굵게, <code class="bg-zinc-100 px-1 rounded">*행동*</code>은 회색 기울임으로 표시됩니다.</p>
+          </div>
+        </div>
+
+        <!-- 나레이션 폼 -->
+        <div id="bform-narration" class="hidden space-y-3">
+          <div>
+            <label class="block text-xs font-semibold text-zinc-700 mb-1">나레이션 지문</label>
+            <textarea id="field-narration-text" rows="4" placeholder="예: 차가운 바람이 깨진 창문 틈으로 스며들었다." class="w-full px-3 py-2 text-xs border border-zinc-200 rounded-lg focus:outline-none focus:border-zinc-500"></textarea>
+            <p class="text-[11px] text-zinc-400 mt-1">옅은 회색 배경의 박스형 지문 블록으로 삽입됩니다.</p>
+          </div>
+        </div>
+
+        <!-- 전투 결과 폼 -->
+        <div id="bform-battle" class="hidden space-y-3">
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-zinc-700 mb-1">공격측 이름</label>
+              <input id="field-atk-name" type="text" list="speaker-suggestions" placeholder="예: 조의천" oninput="updateBattleLivePreview()" class="w-full px-3 py-2 text-xs border border-zinc-200 rounded-lg focus:outline-none focus:border-zinc-500" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-zinc-700 mb-1">공격측 능력치</label>
+              <input id="field-atk-stat" type="text" placeholder="예: 힘 101" oninput="updateBattleLivePreview()" class="w-full px-3 py-2 text-xs border border-zinc-200 rounded-lg focus:outline-none focus:border-zinc-500" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-zinc-700 mb-1">방어측 이름</label>
+              <input id="field-def-name" type="text" list="speaker-suggestions" placeholder="예: 주영" oninput="updateBattleLivePreview()" class="w-full px-3 py-2 text-xs border border-zinc-200 rounded-lg focus:outline-none focus:border-zinc-500" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-zinc-700 mb-1">방어측 능력치</label>
+              <input id="field-def-stat" type="text" placeholder="예: 힘 121" oninput="updateBattleLivePreview()" class="w-full px-3 py-2 text-xs border border-zinc-200 rounded-lg focus:outline-none focus:border-zinc-500" />
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-semibold text-zinc-700 mb-1">공격측 승률 (%)</label>
+              <input id="field-win-rate" type="text" placeholder="예: 40" oninput="updateBattleLivePreview()" class="w-full px-3 py-2 text-xs border border-zinc-200 rounded-lg focus:outline-none focus:border-zinc-500" />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-zinc-700 mb-1">결과</label>
+              <input id="field-battle-result" type="text" placeholder="예: 패배" oninput="updateBattleLivePreview()" class="w-full px-3 py-2 text-xs border border-zinc-200 rounded-lg focus:outline-none focus:border-zinc-500" />
+            </div>
+          </div>
+
+          <div class="p-2.5 rounded-lg bg-zinc-50 border border-zinc-200 text-[11px] text-zinc-600">
+            출력 형태: <span id="battle-preview-text" class="font-semibold text-zinc-900">전투: 조의천 (힘 101) vs 주영 (힘 121) · 공격측 승률 40% → 패배</span>
+          </div>
+        </div>
+
+        <div class="pt-1 flex justify-end gap-2">
+          <button type="button" onclick="closeModal('modal-block')" class="px-3.5 py-2 text-xs font-medium rounded-lg border border-zinc-200 bg-white hover:bg-zinc-100 text-zinc-700">취소</button>
+          <button type="submit" class="px-4 py-2 text-xs font-semibold rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white">저장</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. 상태 관리 및 스토리지 상수
+    // =========================================================================
+    const AVATAR_CACHE_KEY = 'replaybook_maker_avatars_v1';
+    const WORKSPACE_CACHE_KEY = 'replaybook_maker_workspace_v1';
+
+    let state = {
+      bookTitle: '',
+      bookSubtitle: '',
+      scenes: [],
+      originalScenes: [],
+      selectedSceneIndex: 0,
+      speakers: [] // 로그에서 감지되거나 수동 추가된 전체 발화자 목록
+    };
+
+    let avatarMap = {}; // { "연주란": "data:image/webp;base64,...", ... }
+    let quickAvatarTarget = null; // 아바타 클릭 즉시 업로드 대상 캐릭터명
+
+    let blockModalState = {
+      mode: 'insert', // 'insert' | 'edit'
+      insertIndex: -1,
+      editIndex: -1,
+      type: 'dialogue'
+    };
+
+    // =========================================================================
+    // 2. 로그 파싱 및 10분 단위 씬 분할 로직
+    // =========================================================================
+    function parseLogContent(rawText) {
+      const lines = rawText.replace(/\r\n/g, '\n').split('\n');
+
+      // 상단 제목 추출: 「연희동 단독주택가 · 현장」 -> 연희동 단독주택가 · 현장
+      let detectedTitle = '';
+      for (let i = 0; i < Math.min(lines.length, 5); i++) {
+        const m = lines[i].trim().match(/^「([^」]+)」/);
+        if (m) {
+          detectedTitle = m[1].trim();
+          break;
+        }
+      }
+
+      // 정규식 패턴 정의
+      const dialogueStartRe = /^\[(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2})\]\s+(.+)$/;
+      const encounterRe = /^\s*──\s*(.+?에 왔다\.\s*마주친 사람:\s*.+?)\s*──\s*$/;
+      const anySystemRe = /^\s*──\s*.+?\s*──\s*$/;
+      const bulletActionRe = /^\s*·\s+.+?\s+—\s+/;
+      const dividerRe = /^─{8,}$/;
+
+      const tokens = [];
+      let activeDialogue = null;
+      let inOriginalNarration = false;
+
+      const flushDialogue = () => {
+        if (activeDialogue) {
+          activeDialogue.text = activeDialogue.text.trim();
+          if (activeDialogue.text.length > 0) {
+            tokens.push(activeDialogue);
+          }
+          activeDialogue = null;
+        }
+      };
+
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        const trimmed = line.trim();
+
+        // 파일 최상단 메타/구분선 무시
+        if (i < 4 && (trimmed.startsWith('「') || trimmed.includes('내보냄') || dividerRe.test(trimmed))) {
+          continue;
+        }
+
+        // 원본 로그 내 [나레이션] 블록 감지 및 제외
+        if (trimmed === '[나레이션]') {
+          flushDialogue();
+          inOriginalNarration = true;
+          continue;
+        }
+
+        // [YYYY-MM-DD HH:MM] 발화자명
+        const dMatch = line.match(dialogueStartRe);
+        if (dMatch) {
+          inOriginalNarration = false;
+          flushDialogue();
+          const timestamp = dMatch[1].trim();
+          const speaker = dMatch[2].trim();
+          const parsedMs = new Date(timestamp.replace(' ', 'T') + ':00').getTime();
+          activeDialogue = {
+            type: 'dialogue',
+            timestamp,
+            timeMs: isNaN(parsedMs) ? 0 : parsedMs,
+            speaker,
+            text: ''
+          };
+          continue;
+        }
+
+        // 조우 로그: ── OOO이/가 XXX에 왔다. 마주친 사람: YYY ──
+        const eMatch = line.match(encounterRe);
+        if (eMatch) {
+          inOriginalNarration = false;
+          flushDialogue();
+          tokens.push({
+            type: 'encounter',
+            text: eMatch[1].trim()
+          });
+          continue;
+        }
+
+        // 그 외 모든 시스템 메시지(문 두드림, 미니게임, 합류, 펫 등) 버림
+        if (anySystemRe.test(line)) {
+          inOriginalNarration = false;
+          flushDialogue();
+          continue;
+        }
+
+        // 이동/조사/이벤트 로그(  · 이름 — ...) 버림
+        if (bulletActionRe.test(line)) {
+          inOriginalNarration = false;
+          flushDialogue();
+          continue;
+        }
+
+        // 원본 [나레이션] 직후 본문 줄 버림
+        if (inOriginalNarration) {
+          if (trimmed === '') {
+            inOriginalNarration = false;
+          }
+          continue;
+        }
+
+        // 진행 중인 대사의 본문 줄 이어붙이기
+        if (activeDialogue) {
+          if (trimmed === '') {
+            if (activeDialogue.text.length > 0 && !activeDialogue.text.endsWith('\n\n')) {
+              activeDialogue.text += '\n';
+            }
+          } else {
+            activeDialogue.text += (activeDialogue.text && !activeDialogue.text.endsWith('\n') ? '\n' : '') + trimmed;
+          }
+        }
+      }
+
+      flushDialogue();
+
+      // 대사가 하나도 없으면 조우 로그 묶음만 남기지 않고 빈 결과 반환
+      const dialoguePositions = [];
+      tokens.forEach((tok, idx) => {
+        if (tok.type === 'dialogue') dialoguePositions.push(idx);
+      });
+
+      if (dialoguePositions.length === 0) {
+        return { detectedTitle, scenes: [], speakers: [] };
+      }
+
+      // 10분(600,000ms) 이상 간격 기준 씬 분할 & 조우 로그 앞뒤 양쪽 부착
+      const TEN_MIN_MS = 10 * 60 * 1000;
+      const scenes = [];
+      let currentBlocks = [];
+
+      // 첫 대사 이전의 조우 로그는 첫 번째 씬 앞에 부착
+      const firstPos = dialoguePositions[0];
+      for (let j = 0; j < firstPos; j++) {
+        if (tokens[j].type === 'encounter') {
+          currentBlocks.push({ ...tokens[j] });
+        }
+      }
+      currentBlocks.push({ ...tokens[firstPos] });
+
+      for (let k = 0; k < dialoguePositions.length - 1; k++) {
+        const currPos = dialoguePositions[k];
+        const nextPos = dialoguePositions[k + 1];
+        const currTok = tokens[currPos];
+        const nextTok = tokens[nextPos];
+
+        const midEncounters = [];
+        for (let j = currPos + 1; j < nextPos; j++) {
+          if (tokens[j].type === 'encounter') {
+            midEncounters.push({ ...tokens[j] });
+          }
+        }
+
+        const gapMs = nextTok.timeMs - currTok.timeMs;
+        if (gapMs >= TEN_MIN_MS) {
+          // 10분 이상 차이 -> 앞 씬의 뒤에 조우 로그 부착 후 씬 완료
+          midEncounters.forEach(enc => currentBlocks.push({ ...enc }));
+          scenes.push(createSceneObj(scenes.length, currentBlocks));
+
+          // 새 씬 시작 -> 뒤 씬의 앞에도 동일한 조우 로그 부착
+          currentBlocks = [];
+          midEncounters.forEach(enc => currentBlocks.push({ ...enc }));
+          currentBlocks.push({ ...nextTok });
+        } else {
+          // 10분 미만 연속 시간 -> 같은 씬 내부에 그대로 유지
+          midEncounters.forEach(enc => currentBlocks.push({ ...enc }));
+          currentBlocks.push({ ...nextTok });
+        }
+      }
+
+      // 마지막 대사 이후의 조우 로그는 마지막 씬 뒤에 부착
+      const lastPos = dialoguePositions[dialoguePositions.length - 1];
+      for (let j = lastPos + 1; j < tokens.length; j++) {
+        if (tokens[j].type === 'encounter') {
+          currentBlocks.push({ ...tokens[j] });
+        }
+      }
+
+      if (currentBlocks.some(b => b.type === 'dialogue')) {
+        scenes.push(createSceneObj(scenes.length, currentBlocks));
+      }
+
+      // 전체 발화자 추출 (등장 빈도순 정렬)
+      const speakerFreq = new Map();
+      scenes.forEach(sc => {
+        sc.blocks.forEach(b => {
+          if (b.type === 'dialogue' && b.speaker) {
+            speakerFreq.set(b.speaker, (speakerFreq.get(b.speaker) || 0) + 1);
+          }
+        });
+      });
+
+      const speakers = Array.from(speakerFreq.entries())
+        .sort((a, b) => b[1] - a[1])
+        .map(entry => entry[0]);
+
+      return { detectedTitle, scenes, speakers };
+    }
+
+    function createSceneObj(index, blocks) {
+      const dialogues = blocks.filter(b => b.type === 'dialogue');
+      return {
+        id: `sc_${index}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        startTime: dialogues[0]?.timestamp || '',
+        endTime: dialogues[dialogues.length - 1]?.timestamp || '',
+        blocks
+      };
+    }
+
+    // =========================================================================
+    // 3. 인라인 텍스트 서식 ("" -> 굵게, ** -> 회색 기울임, XSS 방어)
+    // =========================================================================
+    function escapeHtml(str) {
+      if (str == null) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    function formatDialogueRichText(raw) {
+      if (!raw) return '';
+      return raw.split('\n').map(line => {
+        let safe = escapeHtml(line);
+        // 1) 큰따옴표("...") 사이 굵게
+        safe = safe.replace(/&quot;([^&]*?(?:&(?!quot;)[^&]*?)*)&quot;/g, '<strong class="fmt-quote">&ldquo;$1&rdquo;</strong>');
+        // 2) 별표(*...*) 사이 회색 기울임
+        safe = safe.replace(/\*([^*]+)\*/g, '<em class="fmt-action">*$1*</em>');
+        return safe;
+      }).join('<br>');
+    }
+
+    function formatBattleLine(b) {
+      const atkS = b.atkStat ? ` (${b.atkStat})` : '';
+      const defS = b.defStat ? ` (${b.defStat})` : '';
+      const rateStr = String(b.winRate || '').trim();
+      const ratePart = rateStr ? ` · 공격측 승률 ${rateStr.endsWith('%') ? rateStr : rateStr + '%'}` : '';
+      const resPart = b.result ? ` → ${b.result}` : '';
+      return `전투: ${b.atkName}${atkS} vs ${b.defName}${defS}${ratePart}${resPart}`;
+    }
+
+    // =========================================================================
+    // 4. 캐릭터 프로필 사진 캐싱 & 자동 추출
+    // =========================================================================
+    function loadAvatarCache() {
+      try {
+        const raw = localStorage.getItem(AVATAR_CACHE_KEY);
+        if (raw) avatarMap = JSON.parse(raw);
+      } catch (err) {
+        avatarMap = {};
+      }
+      updateMissingAvatarBadge();
+    }
+
+    function persistAvatarCache() {
+      try {
+        localStorage.setItem(AVATAR_CACHE_KEY, JSON.stringify(avatarMap));
+      } catch (err) {
+        showToast('브라우저 저장 공간이 가득 차서 이미지를 저장하지 못했습니다.', 'error');
+      }
+      updateMissingAvatarBadge();
+    }
+
+    function getAllKnownSpeakers() {
+      const sceneSpeakers = [];
+      state.scenes.forEach(sc => {
+        sc.blocks.forEach(b => {
+          if (b.type === 'dialogue' && b.speaker && !sceneSpeakers.includes(b.speaker)) {
+            sceneSpeakers.push(b.speaker);
+          }
+        });
+      });
+      return Array.from(new Set([...state.speakers, ...sceneSpeakers, ...Object.keys(avatarMap)]));
+    }
+
+    function updateMissingAvatarBadge() {
+      const badge = document.getElementById('missing-avatar-badge');
+      if (!badge) return;
+      const activeSpeakers = new Set();
+      state.scenes.forEach(sc => {
+        sc.blocks.forEach(b => {
+          if (b.type === 'dialogue' && b.speaker) activeSpeakers.add(b.speaker);
+        });
+      });
+
+      let missing = 0;
+      activeSpeakers.forEach(sp => {
+        if (!avatarMap[sp]) missing++;
+      });
+
+      if (missing > 0) {
+        badge.textContent = missing;
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+    }
+
+    // 이미지를 240x240 정사각형으로 크롭·압축하여 저장
+    function processAvatarFile(speakerName, file, silent = false) {
+      return new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            const canvas = document.createElement('canvas');
+            const size = 240;
+            canvas.width = size;
+            canvas.height = size;
+            const ctx = canvas.getContext('2d');
+
+            const minDim = Math.min(img.width, img.height);
+            const sx = (img.width - minDim) / 2;
+            const sy = (img.height - minDim) / 2;
+            ctx.drawImage(img, sx, sy, minDim, minDim, 0, 0, size, size);
+
+            let dataUrl = canvas.toDataURL('image/webp', 0.85);
+            if (!dataUrl.startsWith('data:image/webp')) {
+              dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+            }
+
+            avatarMap[speakerName] = dataUrl;
+            if (!state.speakers.includes(speakerName)) {
+              state.speakers.push(speakerName);
+            }
+            persistAvatarCache();
+            if (!silent) {
+              renderAll();
+              renderAvatarModal();
+              showToast(`'${speakerName}' 프로필 사진이 저장되었습니다.`);
+            }
+            resolve(true);
+          };
+          img.onerror = () => resolve(false);
+          img.src = e.target.result;
+        };
+        reader.onerror = () => resolve(false);
+        reader.readAsDataURL(file);
+      });
+    }
+
+    // 아바타 클릭 시 즉시 파일 선택창 열기
+    function triggerQuickAvatarUpload(speakerName) {
+      if (!speakerName) return;
+      quickAvatarTarget = speakerName;
+      const inp = document.getElementById('quick-avatar-input');
+      inp.value = '';
+      inp.click();
+    }
+
+    function handleQuickAvatarFile(event) {
+      const file = event.target.files?.[0];
+      if (file && quickAvatarTarget) {
+        processAvatarFile(quickAvatarTarget, file);
+      }
+      quickAvatarTarget = null;
+    }
+
+    // 파일명 일괄 매칭 업로드 (예: 연주란.png -> 연주란)
+    async function handleBulkAvatarUpload(event) {
+      const files = Array.from(event.target.files || []);
+      if (files.length === 0) return;
+
+      const known = getAllKnownSpeakers();
+      let matchedCount = 0;
+
+      for (const file of files) {
+        const baseName = file.name.replace(/\.[^/.]+$/, '').trim();
+        const exact = known.find(k => k.replace(/\s+/g, '') === baseName.replace(/\s+/g, ''));
+        const targetName = exact || baseName;
+        if (targetName) {
+          const ok = await processAvatarFile(targetName, file, true);
+          if (ok) matchedCount++;
+        }
+      }
+
+      event.target.value = '';
+      renderAll();
+      renderAvatarModal();
+      showToast(`${matchedCount}명의 프로필 사진이 일괄 등록되었습니다.`);
+    }
+
+    function addManualSpeaker() {
+      const inp = document.getElementById('input-add-speaker');
+      const name = inp.value.trim();
+      if (!name) return;
+      if (!state.speakers.includes(name)) {
+        state.speakers.push(name);
+      }
+      inp.value = '';
+      renderAvatarModal();
+      updateSpeakerDatalist();
+      showToast(`'${name}' 캐릭터가 목록에 추가되었습니다.`);
+    }
+
+    function deleteSingleAvatar(speakerName) {
+      delete avatarMap[speakerName];
+      persistAvatarCache();
+      renderAll();
+      renderAvatarModal();
+      showToast(`'${speakerName}' 프로필 사진이 제거되었습니다.`);
+    }
+
+    function resetAllAvatars() {
+      avatarMap = {};
+      persistAvatarCache();
+      renderAll();
+      renderAvatarModal();
+      showToast('저장된 모든 프로필 사진이 초기화되었습니다.');
+    }
+
+    function getFallbackBadgeColor(name) {
+      const colors = [
+        'bg-zinc-800 text-white',
+        'bg-slate-700 text-white',
+        'bg-stone-700 text-white',
+        'bg-emerald-800 text-white',
+        'bg-sky-800 text-white',
+        'bg-indigo-800 text-white',
+        'bg-amber-800 text-white',
+        'bg-rose-800 text-white'
+      ];
+      let h = 0;
+      for (let i = 0; i < name.length; i++) {
+        h = name.charCodeAt(i) + ((h << 5) - h);
+      }
+      return colors[Math.abs(h) % colors.length];
+    }
+
+    function renderAvatarNode(speaker, sizeClasses, interactive = true) {
+      const src = avatarMap[speaker];
+      const clickAttr = interactive ? `onclick="triggerQuickAvatarUpload('${escapeHtml(speaker)}')"` : '';
+      const titleAttr = interactive ? `title="클릭하여 '${escapeHtml(speaker)}' 프로필 사진 등록/변경"` : '';
+      const cursorClass = interactive ? 'cursor-pointer hover:ring-2 hover:ring-zinc-400 transition' : '';
+
+      if (src) {
+        return `<img src="${escapeHtml(src)}" alt="${escapeHtml(speaker)}" ${clickAttr} ${titleAttr} class="${sizeClasses} ${cursorClass} rounded-full object-cover border border-zinc-200 shrink-0 bg-zinc-100" />`;
+      }
+      const initial = speaker ? speaker.slice(0, 1) : '?';
+      const bg = getFallbackBadgeColor(speaker || '');
+      return `<div ${clickAttr} ${titleAttr} class="${sizeClasses} ${bg} ${cursorClass} rounded-full flex items-center justify-center font-bold shrink-0">${escapeHtml(initial)}</div>`;
+    }
+
+    // =========================================================================
+    // 5. 워크스페이스 영속화 (자동 저장 & 복구)
+    // =========================================================================
+    function saveWorkspace() {
+      try {
+        localStorage.setItem(WORKSPACE_CACHE_KEY, JSON.stringify(state));
+      } catch (e) {
+        // 용량 초과 무시
+      }
+    }
+
+    function restoreWorkspace() {
+      try {
+        const raw = localStorage.getItem(WORKSPACE_CACHE_KEY);
+        if (!raw) return;
+        const saved = JSON.parse(raw);
+        if (saved && Array.isArray(saved.scenes)) {
+          state = saved;
+          document.getElementById('input-book-title').value = state.bookTitle || '';
+          document.getElementById('input-book-subtitle').value = state.bookSubtitle || '';
+        }
+      } catch (e) {
+        // 복구 실패 시 빈 상태 유지
+      }
+    }
+
+    function clearWorkspace() {
+      state = {
+        bookTitle: '',
+        bookSubtitle: '',
+        scenes: [],
+        originalScenes: [],
+        selectedSceneIndex: 0,
+        speakers: []
+      };
+      document.getElementById('input-book-title').value = '';
+      document.getElementById('input-book-subtitle').value = '';
+      document.getElementById('textarea-raw-log').value = '';
+      localStorage.removeItem(WORKSPACE_CACHE_KEY);
+      renderAll();
+      showToast('작업 내용이 초기화되었습니다.');
+    }
+
+    // =========================================================================
+    // 6. 전체 UI 렌더링
+    // =========================================================================
+    function renderAll() {
+      renderSceneList();
+      renderEditor();
+      renderPreview();
+      updateSpeakerDatalist();
+      updateMissingAvatarBadge();
+      saveWorkspace();
+    }
+
+    function onMetaChange() {
+      state.bookTitle = document.getElementById('input-book-title').value;
+      state.bookSubtitle = document.getElementById('input-book-subtitle').value;
+      renderPreview();
+      saveWorkspace();
+    }
+
+    function updateSpeakerDatalist() {
+      const dl = document.getElementById('speaker-suggestions');
+      if (!dl) return;
+      dl.innerHTML = getAllKnownSpeakers()
+        .map(name => `<option value="${escapeHtml(name)}">`)
+        .join('');
+    }
+
+    // [좌측] 씬 목록 렌더링
+    function renderSceneList() {
+      const listEl = document.getElementById('scene-list');
+      const countEl = document.getElementById('scene-count-badge');
+      countEl.textContent = `${state.scenes.length}개`;
+
+      if (state.scenes.length === 0) {
+        listEl.innerHTML = `
+          <div class="text-center py-14 px-4 text-zinc-400">
+            <p class="text-xs font-medium">추출된 씬이 없습니다</p>
+            <p class="text-[11px] mt-1">상단 [로그 올리기] 버튼으로 시작하세요.</p>
+          </div>
+        `;
+        return;
+      }
+
+      listEl.innerHTML = state.scenes.map((sc, idx) => {
+        const active = idx === state.selectedSceneIndex;
+        const dialogues = sc.blocks.filter(b => b.type === 'dialogue');
+        const speakers = Array.from(new Set(dialogues.map(d => d.speaker)));
+        const startShort = sc.startTime ? sc.startTime.slice(5) : '';
+        const endShort = sc.endTime ? sc.endTime.slice(11) : '';
+        const firstLine = dialogues[0]?.text ? dialogues[0].text.replace(/\*/g, '').slice(0, 34) : '(대사 없음)';
+
+        return `
+          <button onclick="selectScene(${idx})" class="w-full text-left p-3 rounded-xl border transition ${
+            active
+              ? 'bg-zinc-900 text-white border-zinc-900 shadow-xs'
+              : 'bg-white hover:bg-zinc-50 text-zinc-800 border-zinc-200/80'
+          }">
+            <div class="flex items-center justify-between gap-2 mb-1">
+              <span class="text-xs font-bold ${active ? 'text-white' : 'text-zinc-900'}">씬 #${idx + 1}</span>
+              <span class="text-[11px] font-mono ${active ? 'text-zinc-300' : 'text-zinc-500'}">${escapeHtml(startShort)}${endShort ? ' ~ ' + escapeHtml(endShort) : ''}</span>
+            </div>
+            <div class="flex flex-wrap gap-1 mb-1.5">
+              ${speakers.slice(0, 4).map(sp => `
+                <span class="px-1.5 py-0.5 text-[10px] rounded font-medium ${
+                  active ? 'bg-zinc-800 text-zinc-200' : 'bg-zinc-100 text-zinc-700'
+                }">${escapeHtml(sp)}</span>
+              `).join('')}
+              ${speakers.length > 4 ? `<span class="text-[10px] text-zinc-400">+${speakers.length - 4}</span>` : ''}
+            </div>
+            <p class="text-[11px] truncate ${active ? 'text-zinc-300' : 'text-zinc-500'}">${escapeHtml(firstLine)}</p>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function selectScene(index) {
+      if (index < 0 || index >= state.scenes.length) return;
+      state.selectedSceneIndex = index;
+      renderAll();
+      if (window.innerWidth < 1024) {
+        switchMobileTab('editor');
+      }
+    }
+
+    // [중앙] 선택된 씬 편집기 렌더링
+    function renderEditor() {
+      const container = document.getElementById('editor-blocks');
+      const tagEl = document.getElementById('editor-scene-tag');
+      const headingEl = document.getElementById('editor-scene-heading');
+      const resetBtn = document.getElementById('btn-reset-scene');
+      const bottomBar = document.getElementById('editor-bottom-bar');
+
+      const sc = state.scenes[state.selectedSceneIndex];
+      if (!sc) {
+        tagEl.textContent = '대기 중';
+        headingEl.textContent = '씬을 선택해 편집하세요';
+        resetBtn.classList.add('hidden');
+        bottomBar.classList.add('hidden');
+        container.innerHTML = `
+          <div class="h-full flex flex-col items-center justify-center text-center py-16 px-4">
+            <div class="w-12 h-12 rounded-2xl bg-zinc-200/70 text-zinc-500 flex items-center justify-center mb-3">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+            </div>
+            <p class="text-sm font-bold text-zinc-800">불러온 로그가 없습니다</p>
+            <p class="text-xs text-zinc-500 mt-1 max-w-xs leading-relaxed">.txt 로그 파일을 올리면 불필요한 시스템 메시지를 자동 제거하고 10분 단위 씬으로 정리합니다.</p>
+            <button onclick="openUploadModal()" class="mt-4 px-4 py-2 text-xs font-semibold rounded-lg bg-zinc-900 hover:bg-zinc-800 text-white transition">
+              로그 텍스트 올리기
+            </button>
+          </div>
+        `;
+        return;
+      }
+
+      tagEl.textContent = `씬 #${state.selectedSceneIndex + 1}`;
+      headingEl.textContent = sc.startTime ? `${sc.startTime} ~ ${sc.endTime.slice(11)}` : `씬 #${state.selectedSceneIndex + 1} 편집`;
+      resetBtn.classList.remove('hidden');
+      bottomBar.classList.remove('hidden');
+
+      let html = '';
+      sc.blocks.forEach((b, idx) => {
+        // 블록 사이 삽입 트리거
+        html += `
+          <div class="group relative flex items-center justify-center h-3 -my-1 z-10">
+            <div class="w-full border-t border-transparent group-hover:border-zinc-300 transition"></div>
+            <div class="opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition absolute flex items-center gap-1 bg-white border border-zinc-200 shadow-xs rounded-full px-2.5 py-0.5 text-[10px]">
+              <button onclick="openBlockModal('dialogue', ${idx})" class="px-1.5 py-0.5 hover:bg-zinc-100 rounded font-semibold text-zinc-700">+ 대사</button>
+              <span class="text-zinc-300">|</span>
+              <button onclick="openBlockModal('narration', ${idx})" class="px-1.5 py-0.5 hover:bg-zinc-100 rounded font-semibold text-zinc-700">+ 나레이션</button>
+              <span class="text-zinc-300">|</span>
+              <button onclick="openBlockModal('battle', ${idx})" class="px-1.5 py-0.5 hover:bg-amber-50 rounded font-semibold text-amber-800">+ 전투</button>
+            </div>
+          </div>
+        `;
+
+        const controls = `
+          <div class="flex items-center gap-1 shrink-0">
+            ${b.type !== 'encounter' ? `<button onclick="openEditBlockModal(${idx})" class="px-2 py-1 text-[11px] font-medium bg-zinc-50 border border-zinc-200 rounded hover:bg-zinc-100 text-zinc-700">수정</button>` : ''}
+            <button onclick="moveBlock(${idx}, -1)" class="p-1 text-zinc-400 hover:text-zinc-700" title="위로 이동">↑</button>
+            <button onclick="moveBlock(${idx}, 1)" class="p-1 text-zinc-400 hover:text-zinc-700" title="아래로 이동">↓</button>
+            <button onclick="removeBlock(${idx})" class="p-1 text-zinc-400 hover:text-red-600" title="삭제">✕</button>
+          </div>
+        `;
+
+        if (b.type === 'encounter') {
+          html += `
+            <div class="bg-zinc-100 border border-zinc-200/80 rounded-xl px-3.5 py-2 flex items-center justify-between gap-2 text-xs text-zinc-600">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="px-1.5 py-0.5 text-[10px] font-bold bg-zinc-200 text-zinc-700 rounded shrink-0">조우</span>
+                <span class="truncate">${escapeHtml(b.text)}</span>
+              </div>
+              ${controls}
+            </div>
+          `;
+        } else if (b.type === 'narration') {
+          html += `
+            <div class="bg-gray-100 border border-gray-200 rounded-xl p-3.5 flex items-start justify-between gap-3">
+              <div class="min-w-0 flex-1">
+                <span class="inline-block px-1.5 py-0.5 text-[10px] font-bold bg-gray-200 text-gray-700 rounded mb-1">나레이션 박스</span>
+                <div class="text-xs text-gray-800 leading-relaxed">${formatDialogueRichText(b.text)}</div>
+              </div>
+              ${controls}
+            </div>
+          `;
+        } else if (b.type === 'battle') {
+          html += `
+            <div class="bg-amber-50/70 border border-amber-200 rounded-xl p-3.5 flex items-center justify-between gap-3">
+              <div class="min-w-0 flex-1">
+                <span class="inline-block px-1.5 py-0.5 text-[10px] font-bold bg-amber-200/70 text-amber-900 rounded mb-1">전투</span>
+                <p class="text-xs font-semibold text-zinc-900">${escapeHtml(formatBattleLine(b))}</p>
+              </div>
+              ${controls}
+            </div>
+          `;
+        } else if (b.type === 'dialogue') {
+          html += `
+            <div class="bg-white border border-zinc-200 rounded-xl p-3.5 flex items-start gap-3">
+              <div class="mt-0.5">
+                ${renderAvatarNode(b.speaker, 'w-9 h-9 text-xs', true)}
+              </div>
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-2 mb-1">
+                  <span class="text-xs font-bold text-zinc-900">${escapeHtml(b.speaker)}</span>
+                  ${b.timestamp ? `<span class="text-[11px] font-mono text-zinc-400">${escapeHtml(b.timestamp)}</span>` : ''}
+                </div>
+                <div class="text-xs text-zinc-800 leading-relaxed">${formatDialogueRichText(b.text)}</div>
+              </div>
+              ${controls}
+            </div>
+          `;
+        }
+      });
+
+      container.innerHTML = html;
+    }
+
+    // [우측] A5 리플레이북 실시간 미리보기 렌더링
+    function renderPreview() {
+      const sheet = document.getElementById('a5-sheet');
+      const showHeader = document.getElementById('chk-show-header').checked;
+      const showTime = document.getElementById('chk-show-time').checked;
+      const showEncounter = document.getElementById('chk-show-encounter').checked;
+
+      const sc = state.scenes[state.selectedSceneIndex];
+      if (!sc) {
+        sheet.innerHTML = `
+          <div class="text-center text-zinc-400 py-24 text-xs">
+            <p>A5 판형(148mm × 210mm) 리플레이북 미리보기</p>
+            <p class="mt-1 text-[11px]">로그를 불러오면 이곳에 조판 결과가 표시됩니다.</p>
+          </div>
+        `;
+        return;
+      }
+
+      const title = state.bookTitle.trim() || 'REPLAY LOG';
+      const subtitle = state.bookSubtitle.trim();
+      const dateStr = sc.startTime ? sc.startTime.split(' ')[0] : '';
+
+      let html = '';
+
+      if (showHeader) {
+        html += `
+          <header class="book-header border-b border-zinc-800 pb-3 mb-5">
+            <div class="flex items-baseline justify-between gap-2 text-[8pt] tracking-wider text-zinc-400 mb-1">
+              <span>${escapeHtml(subtitle || 'SCENE REPLAY')}</span>
+              <span>SCENE #${state.selectedSceneIndex + 1}${dateStr ? ' · ' + escapeHtml(dateStr) : ''}</span>
+            </div>
+            <h1 class="text-[13pt] font-bold tracking-tight text-zinc-950 leading-snug">${escapeHtml(title)}</h1>
+          </header>
+        `;
+      }
+
+      html += `<div class="space-y-3">`;
+
+      sc.blocks.forEach(b => {
+        if (b.type === 'encounter') {
+          if (!showEncounter) return;
+          html += `
+            <div class="entry-block my-3 py-1.5 px-3 border-y border-zinc-200 text-center text-[8pt] text-zinc-500">
+              ── ${escapeHtml(b.text)} ──
+            </div>
+          `;
+        } else if (b.type === 'narration') {
+          html += `
+            <div class="entry-block my-3.5 bg-[#f3f4f6] rounded-md px-3.5 py-2.5 text-[9pt] text-zinc-800 leading-relaxed">
+              ${formatDialogueRichText(b.text)}
+            </div>
+          `;
+        } else if (b.type === 'battle') {
+          html += `
+            <div class="entry-block my-3.5 border border-zinc-300 bg-zinc-50 rounded-md px-3.5 py-2 text-center text-[8.5pt] font-semibold text-zinc-900">
+              ${escapeHtml(formatBattleLine(b))}
+            </div>
+          `;
+        } else if (b.type === 'dialogue') {
+          const shortTime = b.timestamp ? b.timestamp.slice(11) : '';
+          html += `
+            <div class="entry-block flex items-start gap-2.5 py-0.5">
+              <div class="mt-0.5">
+                ${renderAvatarNode(b.speaker, 'w-7 h-7 text-[10px]', true)}
+              </div>
+              <div class="flex-1 min-w-0">
+                <div class="flex items-baseline gap-1.5 mb-0.5">
+                  <span class="font-bold text-[9pt] text-zinc-900">${escapeHtml(b.speaker)}</span>
+                  ${showTime && shortTime ? `<span class="text-[7.5pt] font-mono text-zinc-400">${escapeHtml(shortTime)}</span>` : ''}
+                </div>
+                <div class="text-[9.2pt] text-zinc-800 leading-[1.62]">
+                  ${formatDialogueRichText(b.text)}
+                </div>
+              </div>
+            </div>
+          `;
+        }
+      });
+
+      html += `</div>`;
+      sheet.innerHTML = html;
+    }
+
+    // =========================================================================
+    // 7. 블록 삽입 / 수정 / 삭제 / 순서 변경
+    // =========================================================================
+    function openBlockModal(type, insertIndex) {
+      blockModalState = {
+        mode: 'insert',
+        insertIndex,
+        editIndex: -1,
+        type
+      };
+
+      const sc = state.scenes[state.selectedSceneIndex];
+      const firstSpeaker = sc?.blocks.find(b => b.type === 'dialogue')?.speaker || '';
+      const lastTime = sc?.endTime || '';
+
+      document.getElementById('block-modal-heading').textContent = '새 블록 추가';
+      document.getElementById('block-modal-tabs').classList.remove('hidden');
+
+      document.getElementById('field-speaker').value = firstSpeaker;
+      document.getElementById('field-timestamp').value = lastTime;
+      document.getElementById('field-dialogue-text').value = '';
+      document.getElementById('field-narration-text').value = '';
+      document.getElementById('field-atk-name').value = '';
+      document.getElementById('field-atk-stat').value = '';
+      document.getElementById('field-def-name').value = '';
+      document.getElementById('field-def-stat').value = '';
+      document.getElementById('field-win-rate').value = '';
+      document.getElementById('field-battle-result').value = '';
+      updateBattleLivePreview();
+
+      switchBlockModalType(type);
+      openModal('modal-block');
+    }
+
+    function openEditBlockModal(blockIndex) {
+      const sc = state.scenes[state.selectedSceneIndex];
+      const b = sc?.blocks[blockIndex];
+      if (!b) return;
+
+      blockModalState = {
+        mode: 'edit',
+        insertIndex: -1,
+        editIndex: blockIndex,
+        type: b.type
+      };
+
+      document.getElementById('block-modal-heading').textContent = '블록 수정';
+      document.getElementById('block-modal-tabs').classList.add('hidden');
+      switchBlockModalType(b.type);
+
+      if (b.type === 'dialogue') {
+        document.getElementById('field-speaker').value = b.speaker || '';
+        document.getElementById('field-timestamp').value = b.timestamp || '';
+        document.getElementById('field-dialogue-text').value = b.text || '';
+      } else if (b.type === 'narration') {
+        document.getElementById('field-narration-text').value = b.text || '';
+      } else if (b.type === 'battle') {
+        document.getElementById('field-atk-name').value = b.atkName || '';
+        document.getElementById('field-atk-stat').value = b.atkStat || '';
+        document.getElementById('field-def-name').value = b.defName || '';
+        document.getElementById('field-def-stat').value = b.defStat || '';
+        document.getElementById('field-win-rate').value = b.winRate || '';
+        document.getElementById('field-battle-result').value = b.result || '';
+        updateBattleLivePreview();
+      }
+
+      openModal('modal-block');
+    }
+
+    function switchBlockModalType(type) {
+      blockModalState.type = type;
+      ['dialogue', 'narration', 'battle'].forEach(t => {
+        const tab = document.getElementById(`btab-${t}`);
+        const form = document.getElementById(`bform-${t}`);
+        if (t === type) {
+          tab.classList.add('border-zinc-900', 'text-zinc-900');
+          tab.classList.remove('border-transparent', 'text-zinc-500');
+          form.classList.remove('hidden');
+        } else {
+          tab.classList.remove('border-zinc-900', 'text-zinc-900');
+          tab.classList.add('border-transparent', 'text-zinc-500');
+          form.classList.add('hidden');
+        }
+      });
+    }
+
+    function submitBlockModal(e) {
+      e.preventDefault();
+      const sc = state.scenes[state.selectedSceneIndex];
+      if (!sc) return;
+
+      let item = null;
+      const t = blockModalState.type;
+
+      if (t === 'dialogue') {
+        const speaker = document.getElementById('field-speaker').value.trim();
+        const timestamp = document.getElementById('field-timestamp').value.trim();
+        const text = document.getElementById('field-dialogue-text').value.trim();
+        if (!speaker || !text) {
+          showToast('발화자와 대사 내용을 입력해주세요.', 'error');
+          return;
+        }
+        if (!state.speakers.includes(speaker)) {
+          state.speakers.push(speaker);
+        }
+        item = { type: 'dialogue', speaker, timestamp, text };
+      } else if (t === 'narration') {
+        const text = document.getElementById('field-narration-text').value.trim();
+        if (!text) {
+          showToast('나레이션 지문을 입력해주세요.', 'error');
+          return;
+        }
+        item = { type: 'narration', text };
+      } else if (t === 'battle') {
+        const atkName = document.getElementById('field-atk-name').value.trim();
+        const atkStat = document.getElementById('field-atk-stat').value.trim();
+        const defName = document.getElementById('field-def-name').value.trim();
+        const defStat = document.getElementById('field-def-stat').value.trim();
+        const winRate = document.getElementById('field-win-rate').value.trim();
+        const result = document.getElementById('field-battle-result').value.trim();
+
+        if (!atkName || !defName || !result) {
+          showToast('공격측, 방어측, 전투 결과를 입력해주세요.', 'error');
+          return;
+        }
+        item = { type: 'battle', atkName, atkStat, defName, defStat, winRate, result };
+      }
+
+      if (blockModalState.mode === 'edit') {
+        sc.blocks[blockModalState.editIndex] = item;
+        showToast('수정되었습니다.');
+      } else {
+        if (blockModalState.insertIndex >= 0 && blockModalState.insertIndex <= sc.blocks.length) {
+          sc.blocks.splice(blockModalState.insertIndex, 0, item);
+        } else {
+          sc.blocks.push(item);
+        }
+        showToast('추가되었습니다.');
+      }
+
+      closeModal('modal-block');
+      renderAll();
+    }
+
+    function removeBlock(idx) {
+      const sc = state.scenes[state.selectedSceneIndex];
+      if (!sc) return;
+      sc.blocks.splice(idx, 1);
+      renderAll();
+      showToast('삭제되었습니다.');
+    }
+
+    function moveBlock(idx, dir) {
+      const sc = state.scenes[state.selectedSceneIndex];
+      if (!sc) return;
+      const next = idx + dir;
+      if (next < 0 || next >= sc.blocks.length) return;
+      const tmp = sc.blocks[idx];
+      sc.blocks[idx] = sc.blocks[next];
+      sc.blocks[next] = tmp;
+      renderAll();
+    }
+
+    function resetSelectedScene() {
+      const idx = state.selectedSceneIndex;
+      if (!state.originalScenes[idx]) return;
+      state.scenes[idx] = JSON.parse(JSON.stringify(state.originalScenes[idx]));
+      renderAll();
+      showToast(`씬 #${idx + 1}이 원본 상태로 복구되었습니다.`);
+    }
+
+    function updateBattleLivePreview() {
+      const sample = {
+        atkName: document.getElementById('field-atk-name').value.trim() || '조의천',
+        atkStat: document.getElementById('field-atk-stat').value.trim() || '힘 101',
+        defName: document.getElementById('field-def-name').value.trim() || '주영',
+        defStat: document.getElementById('field-def-stat').value.trim() || '힘 121',
+        winRate: document.getElementById('field-win-rate').value.trim() || '40',
+        result: document.getElementById('field-battle-result').value.trim() || '패배'
+      };
+      document.getElementById('battle-preview-text').textContent = formatBattleLine(sample);
+    }
+
+    // =========================================================================
+    // 8. 파일 업로드 및 드래그 앤 드롭 처리
+    // =========================================================================
+    function openUploadModal() {
+      openModal('modal-upload');
+    }
+
+    function handleLogFileSelect(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      readLogFile(file);
+      event.target.value = '';
+    }
+
+    function readLogFile(file) {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const text = e.target.result;
+        document.getElementById('textarea-raw-log').value = text;
+        applyParsedResult(text, file.name.replace(/\.txt$/i, ''));
+        closeModal('modal-upload');
+      };
+      reader.readAsText(file, 'UTF-8');
+    }
+
+    function handleRawTextSubmit() {
+      const text = document.getElementById('textarea-raw-log').value;
+      if (!text.trim()) {
+        showToast('로그 텍스트를 입력하거나 파일을 선택해주세요.', 'error');
+        return;
+      }
+      applyParsedResult(text, '');
+      closeModal('modal-upload');
+    }
+
+    function applyParsedResult(rawText, fallbackTitle) {
+      const parsed = parseLogContent(rawText);
+      if (parsed.scenes.length === 0) {
+        showToast('추출 가능한 대화 씬이 없습니다. 로그 양식을 확인해주세요.', 'error');
+        return;
+      }
+
+      const title = parsed.detectedTitle || fallbackTitle || '리플레이북';
+      state.bookTitle = title;
+      state.scenes = parsed.scenes;
+      state.originalScenes = JSON.parse(JSON.stringify(parsed.scenes));
+      state.selectedSceneIndex = 0;
+      state.speakers = Array.from(new Set([...parsed.speakers, ...state.speakers]));
+
+      document.getElementById('input-book-title').value = title;
+      renderAll();
+      showToast(`총 ${parsed.scenes.length}개의 씬과 ${parsed.speakers.length}명의 발화자를 식별했습니다.`);
+    }
+
+    // =========================================================================
+    // 9. 프로필 관리 모달 렌더링
+    // =========================================================================
+    function openAvatarModal() {
+      renderAvatarModal();
+      openModal('modal-avatars');
+    }
+
+    function renderAvatarModal() {
+      const grid = document.getElementById('avatar-grid');
+      const all = getAllKnownSpeakers();
+
+      // 현재 씬에 등장하는 인물 우선 정렬
+      const currentSceneSpeakers = new Set();
+      const sc = state.scenes[state.selectedSceneIndex];
+      sc?.blocks.forEach(b => {
+        if (b.type === 'dialogue' && b.speaker) currentSceneSpeakers.add(b.speaker);
+      });
+
+      all.sort((a, b) => {
+        const aIn = currentSceneSpeakers.has(a) ? 0 : 1;
+        const bIn = currentSceneSpeakers.has(b) ? 0 : 1;
+        return aIn - bIn;
+      });
+
+      if (all.length === 0) {
+        grid.innerHTML = `<div class="col-span-2 text-center py-10 text-xs text-zinc-400">감지된 캐릭터가 없습니다. 로그를 올리거나 이름을 직접 추가해주세요.</div>`;
+        return;
+      }
+
+      grid.innerHTML = all.map(name => {
+        const hasImg = Boolean(avatarMap[name]);
+        const inCurrent = currentSceneSpeakers.has(name);
+        return `
+          <div
+            ondragover="event.preventDefault(); this.classList.add('border-zinc-900', 'bg-zinc-50')"
+            ondragleave="this.classList.remove('border-zinc-900', 'bg-zinc-50')"
+            ondrop="event.preventDefault(); this.classList.remove('border-zinc-900', 'bg-zinc-50'); if(event.dataTransfer.files[0]) processAvatarFile('${escapeHtml(name)}', event.dataTransfer.files[0])"
+            class="p-3 rounded-xl border border-zinc-200 bg-white flex items-center justify-between gap-3 transition"
+          >
+            <div class="flex items-center gap-3 min-w-0">
+              ${renderAvatarNode(name, 'w-11 h-11 text-sm', true)}
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5">
+                  <span class="text-xs font-bold text-zinc-900 truncate">${escapeHtml(name)}</span>
+                  ${inCurrent ? `<span class="px-1.5 py-0.5 text-[10px] rounded bg-zinc-100 text-zinc-600 font-medium shrink-0">현재 씬</span>` : ''}
+                </div>
+                <p class="text-[11px] ${hasImg ? 'text-emerald-600' : 'text-zinc-400'} mt-0.5">
+                  ${hasImg ? '프로필 캐시됨' : '사진 미등록 (드래그 또는 선택)'}
+                </p>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button onclick="triggerQuickAvatarUpload('${escapeHtml(name)}')" class="px-2.5 py-1.5 text-[11px] font-semibold rounded-lg bg-zinc-100 hover:bg-zinc-200 text-zinc-800 transition">
+                ${hasImg ? '변경' : '등록'}
+              </button>
+              ${hasImg ? `<button onclick="deleteSingleAvatar('${escapeHtml(name)}')" class="px-2 py-1.5 text-[11px] font-medium rounded-lg text-red-500 hover:bg-red-50 transition">삭제</button>` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // =========================================================================
+    // 10. 공통 유틸 (모달, 모바일 탭, A5 PDF 인쇄, 토스트)
+    // =========================================================================
+    function openModal(id) {
+      document.getElementById(id).classList.remove('hidden');
+    }
+
+    function closeModal(id) {
+      document.getElementById(id).classList.add('hidden');
+    }
+
+    function switchMobileTab(tabName) {
+      const map = {
+        scenes: { panel: 'panel-scenes', btn: 'mtab-scenes' },
+        editor: { panel: 'panel-editor', btn: 'mtab-editor' },
+        preview: { panel: 'panel-preview', btn: 'mtab-preview' }
+      };
+
+      Object.entries(map).forEach(([key, ids]) => {
+        const panel = document.getElementById(ids.panel);
+        const btn = document.getElementById(ids.btn);
+        if (key === tabName) {
+          panel.classList.remove('hidden');
+          panel.classList.add('flex');
+          btn.classList.add('border-zinc-900', 'text-zinc-900');
+          btn.classList.remove('border-transparent', 'text-zinc-500');
+        } else {
+          panel.classList.add('hidden');
+          panel.classList.remove('flex');
+          btn.classList.remove('border-zinc-900', 'text-zinc-900');
+          btn.classList.add('border-transparent', 'text-zinc-500');
+        }
+      });
+    }
+
+    function exportA5PDF() {
+      if (!state.scenes[state.selectedSceneIndex]) {
+        showToast('출력할 씬이 없습니다. 먼저 로그를 불러와 주세요.', 'error');
+        return;
+      }
+      const origTitle = document.title;
+      document.title = `${state.bookTitle || '리플레이북'}_Scene${state.selectedSceneIndex + 1}`;
+      window.print();
+      document.title = origTitle;
+    }
+
+    function showToast(msg, type = 'info') {
+      const box = document.getElementById('toast-box');
+      const el = document.createElement('div');
+      el.className = `${type === 'error' ? 'bg-red-600' : 'bg-zinc-900'} text-white px-4 py-2.5 rounded-xl text-xs font-medium shadow-lg transition-opacity duration-300`;
+      el.textContent = msg;
+      box.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 300);
+      }, 2500);
+    }
+
+    // 드롭존 이벤트 및 초기화 바인딩
+    window.addEventListener('DOMContentLoaded', () => {
+      const dropZone = document.getElementById('drop-zone');
+      if (dropZone) {
+        dropZone.addEventListener('dragover', (e) => {
+          e.preventDefault();
+          dropZone.classList.add('border-zinc-900', 'bg-zinc-100');
+        });
+        dropZone.addEventListener('dragleave', () => {
+          dropZone.classList.remove('border-zinc-900', 'bg-zinc-100');
+        });
+        dropZone.addEventListener('drop', (e) => {
+          e.preventDefault();
+          dropZone.classList.remove('border-zinc-900', 'bg-zinc-100');
+          const file = e.dataTransfer.files?.[0];
+          if (file) readLogFile(file);
+        });
+      }
+
+      loadAvatarCache();
+      restoreWorkspace();
+      renderAll();
+    });
+  </script>
+</body>
+</html>
