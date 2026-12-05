@@ -193,7 +193,7 @@
     /* 메인 3단 레이아웃 */
     .workspace {
       display: grid;
-      grid-template-columns: 300px minmax(360px, 1fr) 440px;
+      grid-template-columns: 310px minmax(360px, 1fr) 440px;
       height: calc(100vh - 53px);
       overflow: hidden;
     }
@@ -237,7 +237,7 @@
       padding: 12px;
     }
 
-    /* 좌측: 씬 추리기 패널 */
+    /* 좌측: 씬 추리기 & 합치기 패널 */
     .filter-bar {
       padding: 8px 12px;
       background: var(--surface-sub);
@@ -253,6 +253,21 @@
       align-items: center;
       justify-content: space-between;
       gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .filter-btn-group {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      width: 100%;
+    }
+
+    .filter-btn-group button {
+      flex: 1;
+      justify-content: center;
+      font-size: 11px;
+      padding: 5px 6px;
     }
 
     .date-group {
@@ -397,7 +412,8 @@
     }
 
     .block-card.narration {
-      background: #f3f4f6;
+      background: #fafafa;
+      border-style: dotted;
     }
 
     .block-card.combat {
@@ -523,20 +539,21 @@
       background: var(--surface);
     }
 
-    /* 우측: A5 실시간 미리보기 */
+    /* 우측: A5 실시간 미리보기 (로그 길이만큼 흰 배경 자동 확장) */
     .preview-scroll {
       flex: 1;
       overflow-y: auto;
-      padding: 20px 14px;
+      padding: 20px 14px 40px;
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 16px;
     }
 
     .a5-sheet {
       width: 148mm;
       min-height: 210mm;
+      height: max-content;
+      flex-shrink: 0;
       background: #ffffff;
       box-shadow: var(--shadow-md);
       padding: 16mm 14mm;
@@ -667,14 +684,17 @@
       break-inside: avoid;
     }
 
+    /* 가운데 정렬된 이탤릭/회색 지문 블록 (일반 소설·시나리오 지문 느낌) */
     .a5-narration {
-      margin: 10px 0;
-      padding: 8px 11px;
-      background: #f3f4f6;
-      border-radius: 4px;
+      margin: 14px auto;
+      padding: 2px 12px;
+      text-align: center;
+      font-style: italic;
       font-size: 8.8pt;
-      color: #374151;
+      line-height: 1.75;
+      color: #6b7280;
       white-space: pre-wrap;
+      word-break: keep-all;
       break-inside: avoid;
     }
 
@@ -871,7 +891,7 @@
     /* 반응형 */
     @media (max-width: 1120px) {
       .workspace {
-        grid-template-columns: 260px 1fr;
+        grid-template-columns: 270px 1fr;
       }
       .pane.preview-pane {
         display: none;
@@ -929,6 +949,7 @@
       .a5-sheet {
         width: 100% !important;
         min-height: auto !important;
+        height: auto !important;
         padding: 0 !important;
         box-shadow: none !important;
       }
@@ -946,7 +967,7 @@
       <div class="step-pills" id="stepPills">
         <span class="active">1. 로그 불러오기</span>
         <span>→</span>
-        <span>2. 씬 추리기</span>
+        <span>2. 씬 추리기·합치기</span>
         <span>→</span>
         <span>3. 프로필 정돈</span>
         <span>→</span>
@@ -972,7 +993,7 @@
   </nav>
 
   <main class="workspace mobile-scenes" id="workspace">
-    <!-- 좌측: 날짜별 씬 목록 & 추리기 -->
+    <!-- 좌측: 날짜별 씬 목록 & 추리기/합치기 -->
     <section class="pane scenes-pane">
       <div class="pane-header">
         <div class="pane-title">
@@ -988,7 +1009,12 @@
             <input type="checkbox" id="chkSelectAll" />
             <span>전체 선택 (<span id="selectedCount">0</span>개)</span>
           </label>
-          <button id="btnKeepSelected" class="primary" style="font-size:11px;padding:4px 9px;" disabled>
+        </div>
+        <div class="filter-btn-group">
+          <button id="btnMergeSelected" disabled title="체크한 2개 이상의 씬을 하나의 씬으로 통합">
+            선택한 씬 합치기
+          </button>
+          <button id="btnKeepSelected" class="primary" disabled title="체크한 씬만 남기고 나머지 제거">
             선택한 씬만 남기기
           </button>
         </div>
@@ -1018,7 +1044,7 @@
       <div class="pane-body" id="editorContainer">
         <div class="empty-state">
           <h2>편집할 씬을 선택하세요</h2>
-          <p>좌측에서 날짜별로 묶인 씬 중 필요한 씬만 남긴 뒤, 대사 수정·나레이션·전투 삽입을 진행할 수 있습니다.</p>
+          <p>좌측에서 날짜별로 묶인 씬 중 필요한 씬만 남기거나 합친 뒤, 대사 수정·나레이션·전투 삽입을 진행할 수 있습니다.</p>
         </div>
       </div>
     </section>
@@ -1026,7 +1052,7 @@
     <!-- 우측: A5 판형 실시간 미리보기 -->
     <section class="pane preview-pane">
       <div class="pane-header">
-        <div class="pane-title">A5 미리보기 (148mm × 210mm)</div>
+        <div class="pane-title">A5 미리보기 (148mm × 210mm+)</div>
         <span style="font-size:11px;color:var(--text-sub);">아바타 클릭 시 사진 등록</span>
       </div>
       <div class="preview-scroll" id="previewContainer">
@@ -1150,7 +1176,7 @@
   <script>
     (function () {
       const STORAGE_PROFILES_KEY = 'replaybook_char_profiles_v2';
-      const STORAGE_DRAFT_KEY = 'replaybook_draft_state_v2';
+      const STORAGE_DRAFT_KEY = 'replaybook_draft_state_v3';
 
       let state = {
         title: '리플레이북',
@@ -1174,6 +1200,7 @@
       const chkSelectAll = document.getElementById('chkSelectAll');
       const selectedCountEl = document.getElementById('selectedCount');
       const sceneCountLabel = document.getElementById('sceneCountLabel');
+      const btnMergeSelected = document.getElementById('btnMergeSelected');
       const btnKeepSelected = document.getElementById('btnKeepSelected');
       const btnRestoreOriginal = document.getElementById('btnRestoreOriginal');
       const btnPrintPdf = document.getElementById('btnPrintPdf');
@@ -1290,7 +1317,7 @@
 
           // 헤더/구분선 무시
           if (
-            trimmed.startsWith('「') && trimmed.includes('현장 타래') ||
+            (trimmed.startsWith('「') && trimmed.includes('현장 타래')) ||
             trimmed.includes('내보냄') ||
             /^─+$/.test(trimmed)
           ) {
@@ -1362,7 +1389,6 @@
                 ev.timestamp - lastDialogueTs >= 10 * 60 * 1000);
 
             if (isNewScene) {
-              // 직전 씬이 있으면 그 뒤에도 조우 로그 부착
               if (activeScene && pendingEncounters.length > 0) {
                 for (const enc of pendingEncounters) {
                   activeScene.blocks.push({ id: uid(), type: 'encounter', text: enc.text });
@@ -1378,14 +1404,12 @@
               };
               scenes.push(activeScene);
 
-              // 새 씬의 앞에도 조우 로그 부착
               if (pendingEncounters.length > 0) {
                 for (const enc of pendingEncounters) {
                   activeScene.blocks.push({ id: uid(), type: 'encounter', text: enc.text });
                 }
               }
             } else {
-              // 같은 씬 내부의 조우 로그
               if (pendingEncounters.length > 0) {
                 for (const enc of pendingEncounters) {
                   activeScene.blocks.push({ id: uid(), type: 'encounter', text: enc.text });
@@ -1402,7 +1426,6 @@
           }
         }
 
-        // 마지막 대사 이후에 남은 대사 없는 조우 로그 묶음은 버림
         return scenes.filter(s => s.blocks.some(b => b.type === 'dialogue'));
       }
 
@@ -1417,7 +1440,6 @@
 
       function formatRichDialogue(rawText) {
         const escaped = escapeHtml(rawText);
-        // &quot;...&quot; 와 *...* 매칭
         return escaped.replace(/(&quot;[^&\n]+?&quot;|\*[^*\n]+?\*)/g, (match) => {
           if (match.startsWith('&quot;') && match.endsWith('&quot;')) {
             return `<span class="fmt-bold">${match}</span>`;
@@ -1529,8 +1551,10 @@
         btnAddCombat.disabled = !hasScenes;
         btnDeleteCurrentScene.disabled = !hasScenes;
 
-        const isFiltered = state.originalScenes.length > state.scenes.length;
-        btnRestoreOriginal.style.display = isFiltered ? 'inline-flex' : 'none';
+        const isModifiedFromOriginal =
+          state.originalScenes.length > 0 &&
+          JSON.stringify(state.originalScenes.map(s => s.id)) !== JSON.stringify(state.scenes.map(s => s.id));
+        btnRestoreOriginal.style.display = isModifiedFromOriginal ? 'inline-flex' : 'none';
 
         const activeChars = getActiveCharacters();
         const missingCount = activeChars.filter(c => !state.profiles[c.name]).length;
@@ -1569,6 +1593,8 @@
         const validSelected = state.selectedSceneIds.filter(id => state.scenes.some(s => s.id === id));
         state.selectedSceneIds = validSelected;
         selectedCountEl.textContent = validSelected.length;
+
+        btnMergeSelected.disabled = validSelected.length < 2;
         btnKeepSelected.disabled = validSelected.length === 0 || validSelected.length === state.scenes.length;
         chkSelectAll.checked = validSelected.length > 0 && validSelected.length === state.scenes.length;
 
@@ -1604,7 +1630,10 @@
             const dialogues = scene.blocks.filter(b => b.type === 'dialogue');
             const speakers = Array.from(new Set(dialogues.map(d => d.speaker))).join(', ');
             const firstLine = dialogues[0] ? dialogues[0].text.replace(/\n/g, ' ') : '(대사 없음)';
-            const timeRange = `${scene.startTime.slice(11)} ~ ${scene.endTime.slice(11)}`;
+            const isSameDay = scene.startTime.slice(0, 10) === scene.endTime.slice(0, 10);
+            const timeRange = isSameDay
+              ? `${scene.startTime.slice(11)} ~ ${scene.endTime.slice(11)}`
+              : `${scene.startTime.slice(5)} ~ ${scene.endTime.slice(5)}`;
 
             html += `
               <div class="scene-item ${isActive ? 'active' : ''}" data-scene-id="${scene.id}">
@@ -1687,16 +1716,20 @@
           editorContainer.innerHTML = `
             <div class="empty-state">
               <h2>편집할 씬을 선택하세요</h2>
-              <p>좌측에서 날짜별로 묶인 씬 중 필요한 씬만 남긴 뒤, 대사 수정·나레이션·전투 삽입을 진행할 수 있습니다.</p>
+              <p>좌측에서 날짜별로 묶인 씬 중 필요한 씬만 남기거나 합친 뒤, 대사 수정·나레이션·전투 삽입을 진행할 수 있습니다.</p>
             </div>
           `;
           return;
         }
 
         const sceneIndex = state.scenes.findIndex(s => s.id === scene.id) + 1;
+        const endDisplay = scene.startTime.slice(0, 10) === scene.endTime.slice(0, 10)
+          ? scene.endTime.slice(11)
+          : scene.endTime;
+
         let html = `
           <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;padding:6px 10px;background:var(--surface-sub);border-radius:6px;border:1px solid var(--border);font-size:12px;">
-            <strong>씬 #${sceneIndex} (${escapeHtml(scene.startTime)} ~ ${escapeHtml(scene.endTime.slice(11))})</strong>
+            <strong>씬 #${sceneIndex} (${escapeHtml(scene.startTime)} ~ ${escapeHtml(endDisplay)})</strong>
             <span style="color:var(--text-sub);">"굵게" / *기울임 회색* 자동 적용</span>
           </div>
           ${renderInsertBar(0)}
@@ -1743,7 +1776,7 @@
             html += `
               <div class="block-card narration" data-block-idx="${idx}">
                 <div class="block-top">
-                  <span style="font-size:11px;font-weight:700;color:#4b5563;">나레이션 (회색 박스)</span>
+                  <span style="font-size:11px;font-weight:700;color:#4b5563;">나레이션 (가운데 정렬 이탤릭·회색 지문)</span>
                   <div class="block-actions">
                     <button type="button" data-move="-1" ${idx === 0 ? 'disabled' : ''}>↑</button>
                     <button type="button" data-move="1" ${idx === scene.blocks.length - 1 ? 'disabled' : ''}>↓</button>
@@ -1904,10 +1937,15 @@
         `;
 
         state.scenes.forEach((scene, idx) => {
+          const isSameDay = scene.startTime.slice(0, 10) === scene.endTime.slice(0, 10);
+          const timeLabel = isSameDay
+            ? `${scene.startTime.slice(11)} ~ ${scene.endTime.slice(11)}`
+            : `${scene.startTime.slice(5)} ~ ${scene.endTime.slice(5)}`;
+
           html += `
             <div class="a5-scene-divider">
               <span>SCENE ${String(idx + 1).padStart(2, '0')} · ${escapeHtml(scene.date)}</span>
-              <span>${escapeHtml(scene.startTime.slice(11))} ~ ${escapeHtml(scene.endTime.slice(11))}</span>
+              <span>${escapeHtml(timeLabel)}</span>
             </div>
           `;
 
@@ -2095,6 +2133,46 @@
         saveDraft();
       });
 
+      // 선택한 씬들 합치기 (시간 차이가 나는 씬들을 하나의 씬으로 통합)
+      btnMergeSelected.addEventListener('click', () => {
+        if (state.selectedSceneIds.length < 2) return;
+
+        // 목록 순서대로 선택된 씬 추출
+        const selectedScenes = state.scenes.filter(s => state.selectedSceneIds.includes(s.id));
+        if (selectedScenes.length < 2) return;
+
+        const firstIndex = state.scenes.findIndex(s => s.id === selectedScenes[0].id);
+        const mergedBlocks = [];
+
+        selectedScenes.forEach((sc, idx) => {
+          sc.blocks.forEach((b) => {
+            // 씬 경계에서 양쪽에 중복으로 붙어 있던 동일한 연속 조우 로그는 깔끔하게 1개만 유지
+            const prev = mergedBlocks[mergedBlocks.length - 1];
+            if (idx > 0 && prev && prev.type === 'encounter' && b.type === 'encounter' && prev.text === b.text) {
+              return;
+            }
+            mergedBlocks.push(JSON.parse(JSON.stringify(b)));
+          });
+        });
+
+        const mergedScene = {
+          id: uid(),
+          date: selectedScenes[0].date,
+          startTime: selectedScenes[0].startTime,
+          endTime: selectedScenes[selectedScenes.length - 1].endTime,
+          blocks: mergedBlocks
+        };
+
+        const remainingScenes = state.scenes.filter(s => !state.selectedSceneIds.includes(s.id));
+        remainingScenes.splice(firstIndex, 0, mergedScene);
+
+        state.scenes = remainingScenes;
+        state.activeSceneId = mergedScene.id;
+        state.selectedSceneIds = [mergedScene.id];
+        renderAll();
+      });
+
+      // 선택한 씬만 남기기
       btnKeepSelected.addEventListener('click', () => {
         if (state.selectedSceneIds.length === 0) return;
         state.scenes = state.scenes.filter(s => state.selectedSceneIds.includes(s.id));
@@ -2104,6 +2182,7 @@
         renderAll();
       });
 
+      // 원본 복원
       btnRestoreOriginal.addEventListener('click', () => {
         state.scenes = JSON.parse(JSON.stringify(state.originalScenes));
         state.selectedSceneIds = state.scenes.map(s => s.id);
